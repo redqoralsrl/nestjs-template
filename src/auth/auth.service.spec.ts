@@ -5,7 +5,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import * as bcryptjs from 'bcryptjs';
 import { AuthService } from './auth.service';
 import { UserService } from '../user/user.service';
-import { UserRepository } from '../user/user.repository';
 import { TransactionService } from '../transaction/transaction.service';
 import { User, UserStatus } from '../user/entities/user.entity';
 
@@ -28,11 +27,7 @@ const mockUser: User = {
 
 describe('AuthService', () => {
   let service: AuthService;
-  let userRepository: jest.Mocked<UserRepository>;
   let userService: jest.Mocked<UserService>;
-  let jwtService: jest.Mocked<JwtService>;
-  let configService: jest.Mocked<ConfigService>;
-  let transactionService: jest.Mocked<TransactionService>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -42,15 +37,8 @@ describe('AuthService', () => {
           provide: UserService,
           useValue: {
             create: jest.fn(),
-            findById: jest.fn(),
-            updateLastLoginAt: jest.fn(),
-          },
-        },
-        {
-          provide: UserRepository,
-          useValue: {
-            findByEmail: jest.fn(),
             findByEmailWithPassword: jest.fn(),
+            updateLastLoginAt: jest.fn(),
           },
         },
         {
@@ -84,11 +72,7 @@ describe('AuthService', () => {
     }).compile();
 
     service = module.get<AuthService>(AuthService);
-    userRepository = module.get(UserRepository);
     userService = module.get(UserService);
-    jwtService = module.get(JwtService);
-    configService = module.get(ConfigService);
-    transactionService = module.get(TransactionService);
   });
 
   afterEach(() => {
@@ -97,19 +81,19 @@ describe('AuthService', () => {
 
   describe('validateUser', () => {
     it('올바른 이메일/패스워드로 유저를 반환해야 함', async () => {
-      userRepository.findByEmailWithPassword.mockResolvedValue(mockUser);
+      userService.findByEmailWithPassword.mockResolvedValue(mockUser);
       (bcryptjs.compare as jest.Mock).mockResolvedValue(true);
 
       const result = await service.validateUser('test@example.com', 'password');
 
       expect(result).toEqual(mockUser);
-      expect(userRepository.findByEmailWithPassword).toHaveBeenCalledWith(
+      expect(userService.findByEmailWithPassword).toHaveBeenCalledWith(
         'test@example.com',
       );
     });
 
     it('존재하지 않는 이메일이면 null을 반환해야 함', async () => {
-      userRepository.findByEmailWithPassword.mockResolvedValue(null);
+      userService.findByEmailWithPassword.mockResolvedValue(null);
 
       const result = await service.validateUser(
         'nouser@example.com',
@@ -120,7 +104,7 @@ describe('AuthService', () => {
     });
 
     it('패스워드가 틀리면 null을 반환해야 함', async () => {
-      userRepository.findByEmailWithPassword.mockResolvedValue(mockUser);
+      userService.findByEmailWithPassword.mockResolvedValue(mockUser);
       (bcryptjs.compare as jest.Mock).mockResolvedValue(false);
 
       const result = await service.validateUser(
@@ -134,7 +118,6 @@ describe('AuthService', () => {
 
   describe('register', () => {
     it('신규 사용자 등록 후 토큰을 반환해야 함', async () => {
-      userRepository.findByEmail.mockResolvedValue(null);
       userService.create.mockResolvedValue(mockUser);
 
       const result = await service.register({
@@ -149,7 +132,9 @@ describe('AuthService', () => {
     });
 
     it('이미 존재하는 이메일이면 ConflictException을 던져야 함', async () => {
-      userRepository.findByEmail.mockResolvedValue(mockUser);
+      userService.create.mockRejectedValue(
+        new ConflictException('이미 사용 중인 이메일입니다.'),
+      );
 
       await expect(
         service.register({
@@ -177,7 +162,6 @@ describe('AuthService', () => {
   describe('logout', () => {
     it('로그아웃 시 정상 작동해야 함', async () => {
       await service.logout();
-      // 현재 로그아웃은 클라이언트에서 토큰 삭제만 수행
       expect(true).toBe(true);
     });
   });

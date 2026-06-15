@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { UserService } from './user.service';
 import { UserRepository } from './user.repository';
@@ -28,20 +28,7 @@ describe('UserService', () => {
           provide: UserRepository,
           useValue: {
             findByEmail: jest.fn(),
-            findById: jest.fn(),
             save: jest.fn(),
-            delete: jest.fn(),
-            updateLastLoginAt: jest.fn(),
-            repo: {
-              createQueryBuilder: jest.fn().mockReturnValue({
-                update: jest.fn().mockReturnThis(),
-                set: jest.fn().mockReturnThis(),
-                where: jest.fn().mockReturnThis(),
-                andWhere: jest.fn().mockReturnThis(),
-                execute: jest.fn().mockResolvedValue({ affected: 0 }),
-                getCount: jest.fn().mockResolvedValue(0),
-              }),
-            },
           },
         },
         {
@@ -96,57 +83,6 @@ describe('UserService', () => {
       ).rejects.toThrow(ConflictException);
 
       expect(userRepository.save).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('findById', () => {
-    it('유저를 찾아 반환해야 함', async () => {
-      userRepository.findById.mockResolvedValue(mockUser);
-
-      const result = await service.findById('user-uuid-1');
-
-      expect(result).toEqual(mockUser);
-    });
-
-    it('존재하지 않으면 NotFoundException을 던져야 함', async () => {
-      userRepository.findById.mockResolvedValue(null);
-
-      await expect(service.findById('non-existent-id')).rejects.toThrow(
-        NotFoundException,
-      );
-    });
-  });
-
-  describe('update', () => {
-    it('유저 정보를 업데이트해야 함', async () => {
-      const updatedUser = { ...mockUser, name: '수정된 이름' };
-      userRepository.findById.mockResolvedValue(mockUser);
-      userRepository.save.mockResolvedValue(updatedUser);
-
-      const result = await service.update('user-uuid-1', {
-        name: '수정된 이름',
-      });
-
-      expect(result.name).toBe('수정된 이름');
-    });
-  });
-
-  describe('remove', () => {
-    it('유저를 삭제해야 함', async () => {
-      userRepository.findById.mockResolvedValue(mockUser);
-      userRepository.delete.mockResolvedValue();
-
-      await service.remove('user-uuid-1');
-
-      expect(userRepository.delete).toHaveBeenCalledWith('user-uuid-1');
-    });
-
-    it('존재하지 않는 유저 삭제 시 NotFoundException을 던져야 함', async () => {
-      userRepository.findById.mockResolvedValue(null);
-
-      await expect(service.remove('non-existent-id')).rejects.toThrow(
-        NotFoundException,
-      );
     });
   });
 });

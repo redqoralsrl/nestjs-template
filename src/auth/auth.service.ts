@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcryptjs from 'bcryptjs';
@@ -6,7 +6,6 @@ import type { JwtPayload } from '../common/decorators/current-user.decorator';
 import { Transactional } from '../transaction/transaction.decorator';
 import { TransactionService } from '../transaction/transaction.service';
 import { User } from '../user/entities/user.entity';
-import { UserRepository } from '../user/user.repository';
 import { UserService } from '../user/user.service';
 import { RegisterDto } from './dto/register.dto';
 import { TokenResponseDto } from './dto/token-response.dto';
@@ -18,7 +17,6 @@ export class AuthService {
 
   constructor(
     private readonly userService: UserService,
-    private readonly userRepository: UserRepository,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     transactionService: TransactionService,
@@ -30,7 +28,7 @@ export class AuthService {
    * 이메일/패스워드 검증 (LocalStrategy에서 호출)
    */
   async validateUser(email: string, password: string): Promise<User | null> {
-    const user = await this.userRepository.findByEmailWithPassword(email);
+    const user = await this.userService.findByEmailWithPassword(email);
     if (!user) return null;
 
     const isPasswordValid = await bcryptjs.compare(password, user.password);
@@ -42,13 +40,8 @@ export class AuthService {
   /**
    * 회원가입 + 토큰 발급
    */
-  @Transactional()
+  @Transactional({ isolationLevel: 'READ COMMITTED' })
   async register(dto: RegisterDto): Promise<TokenResponseDto> {
-    const existing = await this.userRepository.findByEmail(dto.email);
-    if (existing) {
-      throw new ConflictException('이미 사용 중인 이메일입니다.');
-    }
-
     const user = await this.userService.create(dto);
     return this.issueTokens(user);
   }
@@ -56,7 +49,7 @@ export class AuthService {
   /**
    * 로그인 + 토큰 발급
    */
-  @Transactional()
+  @Transactional({ isolationLevel: 'READ COMMITTED' })
   async login(user: User): Promise<TokenResponseDto> {
     await this.userService.updateLastLoginAt(user.id);
     return this.issueTokens(user);
